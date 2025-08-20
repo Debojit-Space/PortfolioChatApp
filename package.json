@@ -4,22 +4,22 @@
     "description": "A simple chat app with Cloudflare RAG integration to fetch my website information",
     "main": "src/index.js",
     "scripts": {
-      "dev": "wrangler dev",
-      "deploy": "wrangler deploy",
-      "deploy:production": "wrangler deploy --env production",
-      "tail": "wrangler tail",
-      "test": "echo \"No tests specified\" && exit 0"
+        "dev": "wrangler dev",
+        "deploy": "wrangler deploy",
+        "deploy:production": "wrangler deploy --env production",
+        "tail": "wrangler tail",
+        "test": "echo \"No tests specified\" && exit 0"
     },
     "keywords": [
-      "chatbot",
-      "cloudflare",
-      "workers",
-      "rag",
-      "ai"
+        "chatbot",
+        "cloudflare",
+        "workers",
+        "rag",
+        "ai"
     ],
     "author": "Your Name",
     "license": "MIT",
     "devDependencies": {
-      "wrangler": "^3.0.0"
+        "wrangler": "^4.31.0"
     }
-  }
+}
