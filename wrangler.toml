@@ -1,0 +1,33 @@
+name = "portfolio-chat-app"
+main = "src/index.js"
+compatibility_date = "2024-08-20"
+
+# Environment variables (set these using wrangler secret put)
+[vars]
+# For development, you can temporarily set these here (remove before deploying to production)
+CLOUDFLARE_ACCOUNT_ID = ""
+RAG_MODEL_ID = "portfolio-rag"  
+CLOUDFLARE_API_TOKEN = ""
+
+# Development settings
+[env.dev.vars]
+ENVIRONMENT = "development"
+  # You can uncomment and set these for local development
+  # CLOUDFLARE_ACCOUNT_ID = ""
+  # RAG_MODEL_ID = "portfolio-rag"
+  # CLOUDFLARE_API_TOKEN = ""
+
+
+# Production settings  
+[env.production.vars]
+ENVIRONMENT = "production"
+
+# Optional: Custom domains
+# [[env.production.routes]]
+# pattern = "chat.debojitbanik.com/*"
+
+# Optional: KV namespace for storing chat history
+# [[kv_namespaces]]
+# binding = "CHAT_HISTORY"
+# id = "your-kv-namespace-id"
+# preview_id = "your-preview-kv-namespace-id"
