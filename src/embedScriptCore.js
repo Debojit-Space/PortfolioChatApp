@@ -54,7 +54,7 @@ export const embedScriptCore = `
       const typingMessage = addMessage('bot', 'Thinking...', true);
 
       try {
-        const response = await fetch('/api/chat', {
+        const response = await fetch('https://chat.debojitbanik.com/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message })
