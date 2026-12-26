@@ -35,7 +35,7 @@ test("the prompt holds the current role, every project and every article", () =>
 
 test("synced content replaces the saved copy", async () => {
   website(() => Response.json({ ...saved, facts: "- New fact", videos: null, substackPosts: [], xPosts: [{ id: "1", text: "a\n\nb" }] }));
-  const prompt = await loadKnowledge();
+  const { prompt } = await loadKnowledge();
   assert.ok(prompt.includes("New fact") && prompt.includes("[Post](https://x.com/dkbanik/status/1): a b"));
   assert.ok(prompt.includes(saved.videos[0].title), "saved videos fill in for a feed that failed");
 });
@@ -43,8 +43,18 @@ test("synced content replaces the saved copy", async () => {
 test("the saved copy is used when the website fails or sends something else", async () => {
   for (const reply of [() => new Response("down", { status: 503 }), () => new Response("<html>"), () => Response.json({})]) {
     website(reply);
-    assert.ok((await loadKnowledge()).includes(saved.articles[0].text));
+    assert.ok((await loadKnowledge()).prompt.includes(saved.articles[0].text));
   }
+});
+
+test("the status says which copy is in use", async () => {
+  const status = async () =>
+    (await worker.fetch(new Request("https://chat.debojitbanik.com/api/status", { headers: { Origin: "https://debojitbanik.com" } }), {})).json();
+  website(() => Response.json({ ...saved, syncedAt: "2026-12-26T06:00:00.000Z" }));
+  assert.deepEqual(await status(), { source: "website", syncedAt: "2026-12-26T06:00:00.000Z" });
+  website(() => new Response("down", { status: 503 }));
+  assert.deepEqual(await status(), { source: "backup", savedAt: saved.savedAt });
+  assert.ok(Date.parse(saved.savedAt));
 });
 
 test("bad conversations are refused", () => {

@@ -28,7 +28,7 @@ export const readMessages = (body) => {
   return messages.map(({ role, content }) => ({ role, content: content.slice(0, MAX_ANSWER) }));
 };
 
-/** What the assistant knows: the website's content from the last sync, and its newest posts. */
+/** Builds the prompt from the website's synced content and newest posts, or from the saved copy, and says which. */
 export const loadKnowledge = async () => {
   try {
     const response = await fetch(KNOWLEDGE, {
@@ -38,10 +38,11 @@ export const loadKnowledge = async () => {
     if (!response.ok) throw new Error(`status ${response.status}`);
     const site = await response.json();
     // Builds the prompt here so that unexpected content also falls back to the saved copy.
-    return buildPrompt({ ...site, videos: site.videos ?? saved.videos, substackPosts: site.substackPosts ?? saved.substackPosts });
+    const prompt = buildPrompt({ ...site, videos: site.videos ?? saved.videos, substackPosts: site.substackPosts ?? saved.substackPosts });
+    return { source: "website", syncedAt: site.syncedAt ?? null, prompt };
   } catch (error) {
     console.error("Using the saved copy of the website's content:", error);
-    return buildPrompt(saved);
+    return { source: "backup", savedAt: saved.savedAt, prompt: buildPrompt(saved) };
   }
 };
 
@@ -77,6 +78,12 @@ export const textEvents = () => {
   });
 };
 
+/** Tells the website's admin page which copy of the content the assistant is using. */
+const status = async (cors) => {
+  const { source, syncedAt, savedAt } = await loadKnowledge();
+  return Response.json({ source, syncedAt, savedAt }, { headers: { ...cors, "Cache-Control": "no-store" } });
+};
+
 const chat = async (request, env, cors) => {
   const fail = (status, error) => Response.json({ error }, { status, headers: cors });
 
@@ -90,7 +97,7 @@ const chat = async (request, env, cors) => {
 
   try {
     const stream = await env.AI.run(MODEL, {
-      messages: [{ role: "system", content: await loadKnowledge() }, ...messages],
+      messages: [{ role: "system", content: (await loadKnowledge()).prompt }, ...messages],
       stream: true,
       max_tokens: 900,
       temperature: 0.4,
@@ -111,7 +118,7 @@ const chat = async (request, env, cors) => {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== "/api/chat") return new Response("Not found", { status: 404 });
+    if (url.pathname !== "/api/chat" && url.pathname !== "/api/status") return new Response("Not found", { status: 404 });
 
     const origin = request.headers.get("Origin");
     if (origin && !allowed(origin, url.origin)) return new Response("Not allowed", { status: 403 });
@@ -126,6 +133,7 @@ export default {
     };
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (url.pathname === "/api/status") return status(cors);
     if (request.method !== "POST") return new Response("Use POST", { status: 405, headers: { ...cors, Allow: "POST" } });
     return chat(request, env, cors);
   },

@@ -24,7 +24,7 @@ Everything comes from one address, `https://debojitbanik.com/api/chat-knowledge`
 
 The facts are in `src/content/chatbot-facts.md` in the website's repository. The assistant can repeat anything it knows to anyone, so keep private details out.
 
-`src/knowledge.json` is a backup for when the website can't be reached. `npm run sync` refreshes it from the live website.
+`src/knowledge.json` is a backup for when the website can't be reached. `npm run sync` refreshes it from the live website. `GET /api/status` says whether the assistant is using the website's content or the backup, and the website's admin page shows it.
 
 ## Run it
 
