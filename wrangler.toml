@@ -1,23 +1,34 @@
 name = "portfolio-chat-app"
 main = "src/index.js"
-compatibility_date = "2024-08-20"
+compatibility_date = "2026-12-01"
 
-# Environment variables (set these using wrangler secret put)
-[vars]
-CLOUDFLARE_ACCOUNT_ID = "9e20a2d23e8227768214ace8238988ed"
-RAG_MODEL_ID = "portfolio-rag"  
-CLOUDFLARE_API_TOKEN = ""
+# The chat page and embed.js, served as they are.
+[assets]
+directory = "public"
 
-# Production settings  
-[env.production.vars]
-ENVIRONMENT = "production"
+# Runs the model on Cloudflare Workers AI. No API token needed.
+[ai]
+binding = "AI"
 
-# Optional: Custom domains
-# [[env.production.routes]]
-# pattern = "chat.debojitbanik.com/*"
+# Questions allowed per visitor, and from everyone together, each minute in one Cloudflare location.
+[[ratelimits]]
+name = "VISITOR_LIMIT"
+namespace_id = "4101"
+simple = { limit = 10, period = 60 }
 
-# Optional: KV namespace for storing chat history
-# [[kv_namespaces]]
-# binding = "CHAT_HISTORY"
-# id = "your-kv-namespace-id"
-# preview_id = "your-preview-kv-namespace-id"
+[[ratelimits]]
+name = "TOTAL_LIMIT"
+namespace_id = "4102"
+simple = { limit = 20, period = 60 }
+
+# Counts each visitor's questions per day (DAILY_QUESTIONS in src/index.js).
+[[durable_objects.bindings]]
+name = "DAILY_COUNT"
+class_name = "DailyCount"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DailyCount"]
+
+[observability]
+enabled = true

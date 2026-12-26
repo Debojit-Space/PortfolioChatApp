@@ -1,25 +1,18 @@
 {
-    "name": "portfolio-chat-app",
-    "version": "1.0.0",
-    "description": "A simple chat app with Cloudflare RAG integration to fetch my website information",
-    "main": "src/index.js",
-    "scripts": {
-        "dev": "wrangler dev",
-        "deploy": "wrangler deploy",
-        "deploy:production": "wrangler deploy --env production",
-        "tail": "wrangler tail",
-        "test": "echo \"No tests specified\" && exit 0"
-    },
-    "keywords": [
-        "chatbot",
-        "cloudflare",
-        "workers",
-        "rag",
-        "ai"
-    ],
-    "author": "Your Name",
-    "license": "MIT",
-    "devDependencies": {
-        "wrangler": "^4.31.0"
-    }
+  "name": "portfolio-chat-app",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The chat assistant on debojitbanik.com",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "sync": "node scripts/save-knowledge.mjs",
+    "tail": "wrangler tail",
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "wrangler": "^4.36.0"
+  }
 }
