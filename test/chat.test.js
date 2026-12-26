@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import test from "node:test";
+
+// Wrangler imports JSON without an attribute; Node needs one.
+registerHooks({
+  load: (url, context, next) =>
+    url.endsWith(".json")
+      ? { format: "module", shortCircuit: true, source: `export default ${readFileSync(new URL(url), "utf8")}` }
+      : next(url, context),
+});
+const { default: worker, readMessages, textEvents } = await import("../src/index.js");
+const { buildPrompt } = await import("../src/prompt.js");
+
+const yes = { limit: async () => ({ success: true }) };
+const no = { limit: async () => ({ success: false }) };
+const ask = (body, env = {}, origin = "https://debojitbanik.com") =>
+  worker.fetch(
+    new Request("https://chat.debojitbanik.com/api/chat", { method: "POST", headers: { Origin: origin }, body: JSON.stringify(body) }),
+    { VISITOR_LIMIT: yes, TOTAL_LIMIT: yes, ...env },
+  );
+const question = { messages: [{ role: "user", content: "Hi" }] };
+
+test("the prompt holds the current role, every project and every article", () => {
+  const prompt = buildPrompt();
+  const site = JSON.parse(readFileSync(new URL("../src/knowledge/site.json", import.meta.url)));
+  assert.match(prompt, /Mphasis, February 2026 to December 2026/);
+  for (const { name } of site.projects) assert.ok(prompt.includes(name));
+  for (const { url, text } of site.articles) assert.ok(prompt.includes(url) && prompt.includes(text));
+});
+
+test("live posts replace the saved ones", () => {
+  const prompt = buildPrompt({ videos: [{ title: "New video", date: "1 Jan 2027", href: "https://y.test" }], xPosts: [{ id: "1", text: "a\n\nb" }] });
+  assert.ok(prompt.includes("New video") && prompt.includes("[Post](https://x.com/dkbanik/status/1): a b"));
+  assert.ok(!prompt.includes("MCP Server Explained"));
+});
+
+test("bad conversations are refused", () => {
+  for (const body of [null, {}, { messages: [] }, { messages: [{ role: "system", content: "x" }] },
+    { messages: [{ role: "assistant", content: "x" }] }, { messages: [{ role: "user", content: "x".repeat(1001) }] }]) {
+    assert.equal(readMessages(body), null);
+  }
+});
+
+test("long conversations are cut and still start with the visitor", () => {
+  const messages = Array.from({ length: 21 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `${i}` }));
+  const kept = readMessages({ messages });
+  assert.equal(kept[0].role, "user");
+  assert.equal(kept.at(-1).content, "20");
+  assert.ok(kept.length <= 12);
+});
+
+test("other websites and too many questions are refused", async () => {
+  assert.equal((await ask(question, {}, "https://example.com")).status, 403);
+  assert.equal((await ask(question, {}, "https://debojitbanik.com.example.com")).status, 403);
+  assert.equal((await ask(question, { VISITOR_LIMIT: no })).status, 429);
+});
+
+test("a model failure gives a plain message", async () => {
+  const response = await ask(question, { AI: { run: async () => { throw new Error("secret detail"); } } });
+  assert.equal(response.status, 502);
+  assert.doesNotMatch(await response.text(), /secret/);
+});
+
+test("a used-up daily allowance is explained", async () => {
+  const run = async () => { throw new Error("4006: you have used up your daily free allocation of 10,000 neurons"); };
+  const response = await ask(question, { AI: { run } });
+  assert.equal(response.status, 503);
+  assert.match(await response.text(), /tomorrow/);
+});
+
+test("answers stream as text, even when events arrive in pieces", async () => {
+  const events = 'data: {"choices":[{"delta":{"content":"Hé"}}]}\n\ndata: {"choices":[{"delta":{"reasoning_content":"no"}}]}\n\ndata: {"response":"llo"}\n\ndata: [DONE]\n\n';
+  const bytes = new TextEncoder().encode(events);
+  const source = new ReadableStream({ start(c) { for (const byte of bytes) c.enqueue(Uint8Array.of(byte)); c.close(); } });
+  const text = await new Response(source.pipeThrough(textEvents())).text();
+  assert.equal(text, 'data: {"text":"Hé"}\n\ndata: {"text":"llo"}\n\ndata: {"done":true}\n\n');
+});

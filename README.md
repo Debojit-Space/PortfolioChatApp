@@ -1,194 +1,50 @@
-# Portfolio Chat App with Cloudflare RAG Integration
-A chat app powered by llm to know everything about my website.
+# Debojit's assistant
 
-A simple, responsive chat application that can be deployed as a standalone webpage or embedded into other websites. It integrates with Cloudflare's AutoRAG service to provide intelligent responses.
+The chat on [debojitbanik.com](https://debojitbanik.com), also at [chat.debojitbanik.com](https://chat.debojitbanik.com). It answers questions about Debojit's work, projects and writing.
 
-## Features
+## How it works
 
-- 🚀 **Standalone Chat Interface**: Beautiful, responsive web interface
-- 🔧 **Embeddable Widget**: Easy to integrate into any website
-- 📱 **Mobile Responsive**: Works perfectly on all device sizes  
-- ⚡ **Real-time Streaming**: Streams responses from Cloudflare RAG API
-- 🎨 **Modern Design**: Clean, professional UI with smooth animations
-- 🌐 **CORS Enabled**: Can be embedded cross-origin
+1. `public/embed.js` draws the chat, as a button on the website or as a full page (`public/index.html`).
+2. It sends the conversation to `POST /api/chat` (`src/index.js`), so follow-up questions work.
+3. The Worker builds a prompt (`src/prompt.js`) from everything the assistant knows and asks Gemma 4 on Cloudflare Workers AI.
+4. The answer streams back as it is written.
 
-## Project Structure
+### Why there is no vector search
 
+The first version cut the content into chunks and searched them with Cloudflare AI Search. All of the website's text is about 15,000 tokens and the model accepts 256,000, so this version sends all of it with every question. Nothing can be missed by a bad chunk or a bad search. If the content grows past roughly 100,000 tokens, bring search back for the articles and keep the rest in the prompt.
+
+## What it knows
+
+| What | Where it comes from |
+|---|---|
+| Projects, games, experience, links and articles | `src/knowledge/site.json`, copied from the website's code |
+| Extra facts, such as the current role | `src/knowledge/about.js`, edited by hand |
+| Newest YouTube, Substack and X posts | `https://debojitbanik.com/api/latest`, read live |
+
+After changing the website, update the copy and deploy:
+
+```sh
+npm run sync -- ../personal-portfoli-o
 ```
-portfolio-chat-app/
-├── src/
-│   └── index.js          # Main Worker script
-├── wrangler.toml         # Cloudflare Worker configuration
-├── package.json          # Node.js dependencies and scripts
-└── README.md            # This file
-```
 
-## Setup Instructions
+The assistant can repeat anything in these files to anyone, so keep private details out.
 
-### 1. Prerequisites
+## Run it
 
-- [Node.js](https://nodejs.org/) installed
-- [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/) installed
-- Cloudflare account with RAG service access
-- Cloudflare API token with appropriate permissions
-
-### 2. Install Dependencies
-
-```bash
+```sh
 npm install
+npx wrangler login
+npm run dev     # http://localhost:8787, uses your Workers AI allowance
+npm test
 ```
 
-### 3. Configure Environment Variables
+## Deploy
 
-Set up your secrets using Wrangler (these won't be stored in your code):
+Cloudflare deploys every push to `main`. No secrets are needed.
 
-```bash
-# Your Cloudflare account ID
-wrangler secret put CLOUDFLARE_ACCOUNT_ID
+## Limits
 
-# Your RAG model ID
-wrangler secret put RAG_MODEL_ID  
-
-# Your Cloudflare API token
-wrangler secret put CLOUDFLARE_API_TOKEN
-```
-
-### 4. Local Development
-
-Run the development server:
-
-```bash
-npm run dev
-```
-
-The chat interface will be available at `http://localhost:8787`
-
-### 5. Deploy to Cloudflare
-
-Deploy to staging:
-```bash
-npm run deploy
-```
-
-Deploy to production:
-```bash
-npm run deploy:production
-```
-
-## Usage
-
-### Standalone Chat Interface
-
-Once deployed, users can access the chat interface directly at your Worker URL:
-```
-https://your-worker-name.your-subdomain.workers.dev
-```
-
-### Embedding in Websites
-
-To embed the chat widget in any website, add this script tag:
-
-```html
-<script src="https://your-worker-name.your-subdomain.workers.dev/embed.js"></script>
-```
-
-The widget will appear as a floating chat button in the bottom-right corner.
-
-## API Endpoints
-
-- `GET /` - Serves the standalone chat interface
-- `GET /embed.js` - Serves the embeddable widget script
-- `POST /api/chat` - Chat API endpoint that proxies to Cloudflare RAG
-
-### Chat API Request Format
-
-```json
-{
-  "message": "Your message here"
-}
-```
-
-### Chat API Response Format
-
-The API streams responses in Server-Sent Events format:
-```
-data: {"content": "Response chunk here"}
-data: {"content": " continues here"}
-```
-
-## Configuration
-
-### Environment Variables
-
-Set these as Wrangler secrets:
-
-- `CLOUDFLARE_ACCOUNT_ID`: Your Cloudflare account ID
-- `RAG_MODEL_ID`: The ID of your RAG model
-- `CLOUDFLARE_API_TOKEN`: API token with RAG permissions
-
-### Custom Domains
-
-To use a custom domain, uncomment and modify the routes section in `wrangler.toml`:
-
-```toml
-[[env.production.routes]]
-pattern = "chat.yourdomain.com/*"
-```
-
-### Styling Customization
-
-The chat interface styles are embedded in the HTML. You can modify the CSS in the `getHTML()` function in `src/index.js` to match your branding.
-
-## Troubleshooting
-
-### Common Issues
-
-1. **401 Unauthorized**: Check your API token permissions
-2. **404 Not Found**: Verify your account ID and RAG model ID
-3. **CORS Issues**: The app includes CORS headers, but ensure your domain is allowed
-
-### Debugging
-
-View logs in real-time:
-```bash
-npm run tail
-```
-
-### Testing the RAG Endpoint
-
-You can test your RAG endpoint directly using curl:
-
-```bash
-curl -X POST "https://api.cloudflare.com/client/v4/accounts/{account-id}/autorag/rags/{rag-model-id}/ai-search" \
-  -H "Authorization: Bearer {api-token}" \
-  -H "Content-Type: application/json" \
-  -d '{"query": "test message", "stream": true}'
-```
-
-## Security Considerations
-
-- API tokens are stored as Wrangler secrets (not in code)
-- CORS is enabled for embedding but can be restricted if needed
-- No user authentication is implemented (add if required)
-- Rate limiting should be considered for production use
-
-## Customization Ideas
-
-- Add user authentication
-- Implement rate limiting
-- Add chat history storage using KV
-- Add file upload support
-- Implement typing indicators
-- Add message reactions
-- Theme customization options
-
-## Support
-
-For issues related to:
-- **Cloudflare Workers**: Check [Cloudflare Workers docs](https://developers.cloudflare.com/workers/)
-- **RAG API**: Check [Cloudflare AI docs](https://developers.cloudflare.com/ai/)
-- **Deployment**: Check [Wrangler docs](https://developers.cloudflare.com/workers/wrangler/)
-
-## License
-
-MIT License - feel free to use and modify as needed.
+- 10 questions a minute per visitor and 20 a minute in total, counted in each Cloudflare location (`wrangler.toml`).
+- On the Workers Free plan, Workers AI stops at 10,000 neurons a day, which is roughly 65 questions, shared with the account's other AI apps. The assistant then says to come back tomorrow.
+- Questions of up to 1,000 characters. The last 12 messages are sent.
+- Only debojitbanik.com, its preview addresses and localhost can call the API from a browser (`allowed` in `src/index.js`).
