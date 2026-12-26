@@ -1,9 +1,11 @@
+import { DurableObject } from "cloudflare:workers";
 import saved from "./knowledge.json";
 import { buildPrompt } from "./prompt.js";
 
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const KNOWLEDGE = "https://debojitbanik.com/api/chat-knowledge";
 
+const DAILY_QUESTIONS = 20;
 const MAX_TURNS = 12;
 const MAX_QUESTION = 1000;
 const MAX_ANSWER = 4000;
@@ -78,6 +80,34 @@ export const textEvents = () => {
   });
 };
 
+/** Counts each visitor's questions. Starts again at 00:00 UTC, when the Workers AI allowance resets. */
+export class DailyCount extends DurableObject {
+  /** Counts one question, or returns false if the visitor has none left today. */
+  async take(visitor) {
+    const { storage } = this.ctx;
+    const today = new Date().toISOString().slice(0, 10);
+    if ((await storage.get("day")) !== today) {
+      await storage.deleteAll();
+      await storage.put("day", today);
+    }
+    const key = `visitor:${visitor}`;
+    const asked = (await storage.get(key)) ?? 0;
+    if (asked >= DAILY_QUESTIONS) return false;
+    await storage.put(key, asked + 1);
+    return true;
+  }
+}
+
+/** One home connection has a whole block of IPv6 addresses, so they count as one visitor. */
+export const visitorKey = (ip) => {
+  if (!ip.includes(":")) return ip;
+  const [start, end] = ip.split("::");
+  const left = start ? start.split(":") : [];
+  const right = end ? end.split(":") : [];
+  const groups = end === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return groups.slice(0, 4).join(":");
+};
+
 /** Tells the website's admin page which copy of the content the assistant is using. */
 const status = async (cors) => {
   const { source, syncedAt, savedAt } = await loadKnowledge();
@@ -90,9 +120,17 @@ const chat = async (request, env, cors) => {
   const messages = readMessages(await request.json().catch(() => null));
   if (!messages) return fail(400, `Send a question of up to ${MAX_QUESTION} characters.`);
 
-  const visitor = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const visitor = visitorKey(request.headers.get("CF-Connecting-IP") ?? "unknown");
   if (!(await env.VISITOR_LIMIT.limit({ key: visitor })).success || !(await env.TOTAL_LIMIT.limit({ key: "all" })).success) {
     return fail(429, "That's a lot of questions at once. Please try again in a minute.");
+  }
+  // If the counter itself fails, the limits above still apply.
+  const allowedToday = await env.DAILY_COUNT.getByName("all").take(visitor).catch((error) => {
+    console.error("The daily count failed:", error);
+    return true;
+  });
+  if (!allowedToday) {
+    return fail(429, "You've asked all your questions for today. Please come back tomorrow, or email debojitkangsabanik@gmail.com.");
   }
 
   try {

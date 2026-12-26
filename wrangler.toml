@@ -21,5 +21,14 @@ name = "TOTAL_LIMIT"
 namespace_id = "4102"
 simple = { limit = 20, period = 60 }
 
+# Counts each visitor's questions per day (DAILY_QUESTIONS in src/index.js).
+[[durable_objects.bindings]]
+name = "DAILY_COUNT"
+class_name = "DailyCount"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DailyCount"]
+
 [observability]
 enabled = true

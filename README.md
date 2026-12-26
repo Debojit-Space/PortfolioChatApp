@@ -39,9 +39,22 @@ npm test
 
 Cloudflare deploys every push to `main`. No secrets are needed.
 
+To go back to a version from before the daily count, also add this to its `wrangler.toml`, or Cloudflare refuses the deploy:
+
+```toml
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DailyCount"]
+
+[[migrations]]
+tag = "v2"
+deleted_classes = ["DailyCount"]
+```
+
 ## Limits
 
 - 10 questions a minute per visitor and 20 a minute in total, counted in each Cloudflare location (`wrangler.toml`).
+- 20 questions a day per visitor (`DAILY_QUESTIONS` in `src/index.js`), so that one person can't use up the day's allowance. A Durable Object counts them by IP address and clears the count when the next day starts being used.
 - On the Workers Free plan, Workers AI stops at 10,000 neurons a day, which is roughly 60 questions, shared with the account's other AI apps. The assistant then says to come back tomorrow.
 - Questions of up to 1,000 characters. The last 12 messages are sent.
 - Only debojitbanik.com, its preview addresses and localhost can call the API from a browser (`allowed` in `src/index.js`).

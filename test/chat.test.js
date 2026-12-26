@@ -3,22 +3,27 @@ import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 
-// Wrangler imports JSON without an attribute; Node needs one.
+// Wrangler imports JSON without an attribute; Node needs one. Node also lacks Cloudflare's own module.
 registerHooks({
+  resolve: (name, context, next) =>
+    name === "cloudflare:workers"
+      ? { url: "data:text/javascript,export class DurableObject { constructor(ctx) { this.ctx = ctx } }", shortCircuit: true }
+      : next(name, context),
   load: (url, context, next) =>
     url.endsWith(".json")
       ? { format: "module", shortCircuit: true, source: `export default ${readFileSync(new URL(url), "utf8")}` }
       : next(url, context),
 });
-const { default: worker, loadKnowledge, readMessages, textEvents } = await import("../src/index.js");
+const { default: worker, DailyCount, loadKnowledge, readMessages, textEvents, visitorKey } = await import("../src/index.js");
 const { buildPrompt } = await import("../src/prompt.js");
 
 const yes = { limit: async () => ({ success: true }) };
 const no = { limit: async () => ({ success: false }) };
+const daily = (take) => ({ getByName: () => ({ take }) });
 const ask = (body, env = {}, origin = "https://debojitbanik.com") =>
   worker.fetch(
     new Request("https://chat.debojitbanik.com/api/chat", { method: "POST", headers: { Origin: origin }, body: JSON.stringify(body) }),
-    { VISITOR_LIMIT: yes, TOTAL_LIMIT: yes, ...env },
+    { VISITOR_LIMIT: yes, TOTAL_LIMIT: yes, DAILY_COUNT: daily(async () => true), ...env },
   );
 const question = { messages: [{ role: "user", content: "Hi" }] };
 
@@ -76,6 +81,36 @@ test("other websites and too many questions are refused", async () => {
   assert.equal((await ask(question, {}, "https://example.com")).status, 403);
   assert.equal((await ask(question, {}, "https://debojitbanik.com.example.com")).status, 403);
   assert.equal((await ask(question, { VISITOR_LIMIT: no })).status, 429);
+});
+
+test("each visitor gets 20 questions a day", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-26T23:00:00Z") });
+  const map = new Map();
+  const storage = { get: async (k) => map.get(k), put: async (k, v) => void map.set(k, v), deleteAll: async () => map.clear() };
+  const count = new DailyCount({ storage });
+  for (let i = 0; i < 20; i++) assert.equal(await count.take("a"), true);
+  assert.equal(await count.take("a"), false);
+  assert.equal(await count.take("b"), true, "another visitor still can");
+  t.mock.timers.setTime(Date.parse("2026-12-27T00:00:01Z"));
+  assert.equal(await count.take("a"), true, "a new day starts again");
+});
+
+test("a visitor out of questions is told to come back tomorrow", async () => {
+  const response = await ask(question, { DAILY_COUNT: daily(async () => false) });
+  assert.equal(response.status, 429);
+  assert.match(await response.text(), /tomorrow/);
+});
+
+test("a broken daily count doesn't stop the chat", async () => {
+  const response = await ask(question, { DAILY_COUNT: daily(async () => { throw new Error("down"); }) });
+  assert.equal(response.status, 502, "it got as far as the model, which is missing here");
+});
+
+test("IPv6 addresses from one connection count as one visitor", () => {
+  assert.equal(visitorKey("203.0.113.7"), "203.0.113.7");
+  assert.equal(visitorKey("2001:db8:1:2:aaaa::1"), visitorKey("2001:db8:1:2:3:4:5:6"));
+  assert.notEqual(visitorKey("2001:db8:1:2::1"), visitorKey("2001:db8:1:3::1"));
+  assert.equal(visitorKey("2001:db8::1"), "2001:db8:0:0");
 });
 
 test("a model failure gives a plain message", async () => {
