@@ -6,7 +6,7 @@ The chat on [debojitbanik.com](https://debojitbanik.com), also at [chat.debojitb
 
 1. `public/embed.js` draws the chat, as a button on the website or as a full page (`public/index.html`).
 2. It sends the conversation to `POST /api/chat` (`src/index.js`), so follow-up questions work.
-3. The Worker builds a prompt (`src/prompt.js`) from everything the assistant knows and asks Gemma 4 on Cloudflare Workers AI.
+3. The Worker reads the website's content, builds a prompt from it (`src/prompt.js`) and asks Gemma 4 on Cloudflare Workers AI.
 4. The answer streams back as it is written.
 
 ### Why there is no vector search
@@ -15,19 +15,16 @@ The first version cut the content into chunks and searched them with Cloudflare 
 
 ## What it knows
 
-| What | Where it comes from |
+Everything comes from one address, `https://debojitbanik.com/api/chat-knowledge`, which the Worker reads at most once a minute.
+
+| What | How it updates |
 |---|---|
-| Projects, games, experience, links and articles | `src/knowledge/site.json`, copied from the website's code |
-| Extra facts, such as the current role | `src/knowledge/about.js`, edited by hand |
-| Newest YouTube, Substack and X posts | `https://debojitbanik.com/api/latest`, read live |
+| Articles, projects, games, experience, links and facts | Press **Sync chatbot** at debojitbanik.com/admin after changing the website |
+| Newest YouTube, Substack and X posts | By themselves, usually within an hour. Sync checks YouTube and Substack right away |
 
-After changing the website, update the copy and deploy:
+The facts are in `src/content/chatbot-facts.md` in the website's repository. The assistant can repeat anything it knows to anyone, so keep private details out.
 
-```sh
-npm run sync -- ../personal-portfoli-o
-```
-
-The assistant can repeat anything in these files to anyone, so keep private details out.
+`src/knowledge.json` is a backup for when the website can't be reached. `npm run sync` refreshes it from the live website.
 
 ## Run it
 

@@ -1,7 +1,8 @@
+import saved from "./knowledge.json";
 import { buildPrompt } from "./prompt.js";
 
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const LATEST = "https://debojitbanik.com/api/latest";
+const KNOWLEDGE = "https://debojitbanik.com/api/chat-knowledge";
 
 const MAX_TURNS = 12;
 const MAX_QUESTION = 1000;
@@ -27,17 +28,20 @@ export const readMessages = (body) => {
   return messages.map(({ role, content }) => ({ role, content: content.slice(0, MAX_ANSWER) }));
 };
 
-/** The newest videos and posts from the website. Without them, the saved lists are used. */
-const loadLatest = async () => {
+/** What the assistant knows: the website's content from the last sync, and its newest posts. */
+export const loadKnowledge = async () => {
   try {
-    const response = await fetch(LATEST, {
-      signal: AbortSignal.timeout(1500),
-      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 1800, "300-599": 0 } },
+    const response = await fetch(KNOWLEDGE, {
+      signal: AbortSignal.timeout(3000),
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 60, "300-599": 0 } },
     });
-    return response.ok ? await response.json() : {};
+    if (!response.ok) throw new Error(`status ${response.status}`);
+    const site = await response.json();
+    // Builds the prompt here so that unexpected content also falls back to the saved copy.
+    return buildPrompt({ ...site, videos: site.videos ?? saved.videos, substackPosts: site.substackPosts ?? saved.substackPosts });
   } catch (error) {
-    console.error("Could not load the latest posts:", error);
-    return {};
+    console.error("Using the saved copy of the website's content:", error);
+    return buildPrompt(saved);
   }
 };
 
@@ -86,7 +90,7 @@ const chat = async (request, env, cors) => {
 
   try {
     const stream = await env.AI.run(MODEL, {
-      messages: [{ role: "system", content: buildPrompt(await loadLatest()) }, ...messages],
+      messages: [{ role: "system", content: await loadKnowledge() }, ...messages],
       stream: true,
       max_tokens: 900,
       temperature: 0.4,

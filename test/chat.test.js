@@ -10,7 +10,7 @@ registerHooks({
       ? { format: "module", shortCircuit: true, source: `export default ${readFileSync(new URL(url), "utf8")}` }
       : next(url, context),
 });
-const { default: worker, readMessages, textEvents } = await import("../src/index.js");
+const { default: worker, loadKnowledge, readMessages, textEvents } = await import("../src/index.js");
 const { buildPrompt } = await import("../src/prompt.js");
 
 const yes = { limit: async () => ({ success: true }) };
@@ -22,18 +22,29 @@ const ask = (body, env = {}, origin = "https://debojitbanik.com") =>
   );
 const question = { messages: [{ role: "user", content: "Hi" }] };
 
+const saved = JSON.parse(readFileSync(new URL("../src/knowledge.json", import.meta.url)));
+const website = (reply) => { globalThis.fetch = async () => reply(); };
+website(() => new Response("down", { status: 503 }));
+
 test("the prompt holds the current role, every project and every article", () => {
-  const prompt = buildPrompt();
-  const site = JSON.parse(readFileSync(new URL("../src/knowledge/site.json", import.meta.url)));
+  const prompt = buildPrompt(saved);
   assert.match(prompt, /Mphasis, February 2026 to December 2026/);
-  for (const { name } of site.projects) assert.ok(prompt.includes(name));
-  for (const { url, text } of site.articles) assert.ok(prompt.includes(url) && prompt.includes(text));
+  for (const { name } of saved.projects) assert.ok(prompt.includes(name));
+  for (const { url, text } of saved.articles) assert.ok(prompt.includes(url) && prompt.includes(text));
 });
 
-test("live posts replace the saved ones", () => {
-  const prompt = buildPrompt({ videos: [{ title: "New video", date: "1 Jan 2027", href: "https://y.test" }], xPosts: [{ id: "1", text: "a\n\nb" }] });
-  assert.ok(prompt.includes("New video") && prompt.includes("[Post](https://x.com/dkbanik/status/1): a b"));
-  assert.ok(!prompt.includes("MCP Server Explained"));
+test("synced content replaces the saved copy", async () => {
+  website(() => Response.json({ ...saved, facts: "- New fact", videos: null, substackPosts: [], xPosts: [{ id: "1", text: "a\n\nb" }] }));
+  const prompt = await loadKnowledge();
+  assert.ok(prompt.includes("New fact") && prompt.includes("[Post](https://x.com/dkbanik/status/1): a b"));
+  assert.ok(prompt.includes(saved.videos[0].title), "saved videos fill in for a feed that failed");
+});
+
+test("the saved copy is used when the website fails or sends something else", async () => {
+  for (const reply of [() => new Response("down", { status: 503 }), () => new Response("<html>"), () => Response.json({})]) {
+    website(reply);
+    assert.ok((await loadKnowledge()).includes(saved.articles[0].text));
+  }
 });
 
 test("bad conversations are refused", () => {

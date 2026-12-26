@@ -1,6 +1,3 @@
-import { about } from "./knowledge/about.js";
-import site from "./knowledge/site.json";
-
 const rules = `
 You are the assistant on debojitbanik.com, Debojit Banik's personal website. You answer visitors' questions about Debojit, his work, his projects and his writing.
 
@@ -27,7 +24,7 @@ const xLine = (p) => `${link("Post", `https://x.com/dkbanik/status/${p.id}`)}: $
  * Nothing has to be cut into chunks or searched for, so nothing relevant can be missed.
  * The parts that change most come last, which lets the model's provider reuse the rest.
  */
-export const buildPrompt = ({ videos, substackPosts, xPosts } = {}, today = new Date()) => {
+export const buildPrompt = (site, today = new Date()) => {
   const projects = site.projects.map((p) =>
     [
       `${link(p.name, p.live)} (published ${p.date}): ${p.summary} Made with ${p.madeWith}.`,
@@ -39,15 +36,15 @@ export const buildPrompt = ({ videos, substackPosts, xPosts } = {}, today = new 
 
   return [
     rules,
-    `# About Debojit\n${about}`,
+    `# About Debojit\n${site.facts}`,
     `# Experience, education and skills\n${site.experience}`,
     `# Projects, newest first\n${list(projects)}`,
     `# Games\n${list(site.games.map((g) => `${link(g.name, g.play)}: ${g.about}`))}`,
     `# Links\n${list(Object.entries(site.links).map(([name, url]) => `${name}: ${url}`))}`,
     `# Articles on the website\n${articles.join("\n\n")}`,
-    `# Latest YouTube videos (titles only)\n${list((videos ?? site.videos).map(videoLine))}`,
-    `# Latest Substack posts (titles only)\n${list((substackPosts ?? site.substackPosts).map(substackLine))}`,
-    xPosts?.length && `# Recent posts on X\n${list(xPosts.map(xLine))}`,
+    site.videos?.length && `# Latest YouTube videos (titles only)\n${list(site.videos.map(videoLine))}`,
+    site.substackPosts?.length && `# Latest Substack posts (titles only)\n${list(site.substackPosts.map(substackLine))}`,
+    site.xPosts?.length && `# Recent posts on X\n${list(site.xPosts.map(xLine))}`,
     `Today is ${today.toISOString().slice(0, 10)}.`,
   ].filter(Boolean).join("\n\n");
 };
