@@ -11,7 +11,7 @@ The chat on [debojitbanik.com](https://debojitbanik.com), also at [chat.debojitb
 
 ### Why there is no vector search
 
-The first version cut the content into chunks and searched them with Cloudflare AI Search. All of the website's text is about 15,000 tokens and the model accepts 256,000, so this version sends all of it with every question. Nothing can be missed by a bad chunk or a bad search. If the content grows past roughly 100,000 tokens, bring search back for the articles and keep the rest in the prompt.
+The first version cut the content into chunks and searched them with Cloudflare AI Search. All of the website's text is about 17,000 tokens and the model accepts 256,000, so this version sends all of it with every question. Nothing can be missed by a bad chunk or a bad search. If the content grows past roughly 100,000 tokens, bring search back for the articles and keep the rest in the prompt.
 
 ## What it knows
 
@@ -45,6 +45,6 @@ Cloudflare deploys every push to `main`. No secrets are needed.
 ## Limits
 
 - 10 questions a minute per visitor and 20 a minute in total, counted in each Cloudflare location (`wrangler.toml`).
-- On the Workers Free plan, Workers AI stops at 10,000 neurons a day, which is roughly 65 questions, shared with the account's other AI apps. The assistant then says to come back tomorrow.
+- On the Workers Free plan, Workers AI stops at 10,000 neurons a day, which is roughly 60 questions, shared with the account's other AI apps. The assistant then says to come back tomorrow.
 - Questions of up to 1,000 characters. The last 12 messages are sent.
 - Only debojitbanik.com, its preview addresses and localhost can call the API from a browser (`allowed` in `src/index.js`).
