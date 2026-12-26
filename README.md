@@ -26,6 +26,8 @@ The facts are in `src/content/chatbot-facts.md` in the website's repository. The
 
 `src/knowledge.json` is a backup for when the website can't be reached. `npm run sync` refreshes it from the live website. `GET /api/status` says whether the assistant is using the website's content or the backup, and the website's admin page shows it.
 
+[CONFIGURATION.md](CONFIGURATION.md) lists every setting, where the content comes from and which file to edit.
+
 ## Run it
 
 ```sh
